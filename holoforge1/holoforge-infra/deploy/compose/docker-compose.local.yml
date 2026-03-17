@@ -1,0 +1,61 @@
+services:
+
+  mongodb:
+    image: mongo:7.0
+    container_name: holoforge-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - holoforge-network
+
+  backend:
+    build:
+      context: ../../../
+      dockerfile: holoforge-infra/deploy/docker/backend.local.Dockerfile
+    container_name: holoforge-backend
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    environment:
+      MONGO_URL: mongodb://mongodb:27017
+      DB_NAME: holoforge
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+      - "5678:5678"
+    volumes:
+    - ../../../backend:/app
+    - holoforge_uploads:/app/uploads
+    - holoforge_videos:/app/videos
+    - holoforge_exports:/app/exports
+    networks:
+      - holoforge-network
+
+  frontend:
+    build:
+      context: ../../../
+      dockerfile: holoforge-infra/deploy/docker/frontend.local.Dockerfile
+    container_name: holoforge-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      REACT_APP_BACKEND_URL: http://localhost:8000
+      HOST: 0.0.0.0
+    ports:
+      - "3000:3000"
+    networks:
+      - holoforge-network
+
+networks:
+  holoforge-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+  holoforge_uploads:
+  holoforge_videos:
+  holoforge_exports:
