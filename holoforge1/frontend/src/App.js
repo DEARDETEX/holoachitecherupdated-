@@ -1,26 +1,29 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import axios from "axios";
 import ModelViewer from "./components/ModelViewer";
 import ExportPanel from "./components/export/ExportPanel";
 import "./App.css";
 
-import { API_BASE, API_ENDPOINTS, BACKEND_URL } from "./config/api";
+import { API_ENDPOINTS, BACKEND_URL } from "./config/api";
 
 function App() {
     const [selectedFile, setSelectedFile] = useState(null);
     const [modelUrl, setModelUrl] = useState(null);
     const [uploadStatus, setUploadStatus] = useState("");
     const [showTestCube, setShowTestCube] = useState(true);
-    const [show3DViewer, setShow3DViewer] = useState(false);
+    const [show3DViewer, setShow3DViewer] = useState(true);
 
     const [isRecording, setIsRecording] = useState(false);
     const [recordingProgress, setRecordingProgress] = useState(0);
     const [capturedVideoUrl, setCapturedVideoUrl] = useState(null);
     const [showExportPanel, setShowExportPanel] = useState(false);
 
-    const mediaRecorderRef = React.useRef(null);
-    const progressIntervalRef = React.useRef(null);
+    const mediaRecorderRef = useRef(null);
+    const progressIntervalRef = useRef(null);
 
+  // =========================
+  // FILE UPLOAD
+  // =========================
     const handleFileSelect = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
@@ -32,60 +35,33 @@ function App() {
         const formData = new FormData();
         formData.append("file", file);
 
-        console.log("🚀 Uploading:", file.name);
-
         const response = await axios.post(
         API_ENDPOINTS.uploadModel,
         formData,
-        {
-    headers: {
-            "Content-Type": "multipart/form-data",  
-                },
-        }
+        { headers: { "Content-Type": "multipart/form-data" } }
         );
-
-        console.log("✅ Upload success:", response.data);
 
         const fileUrl = `${BACKEND_URL}/api/${response.data.file_path}`;
 
-        console.log("Model URL:", fileUrl);
-
         setModelUrl(fileUrl);
         setShowTestCube(false);
-        setShow3DViewer(true);
-        setUploadStatus("✅ Upload successful. Loading model...");
+        setUploadStatus("✅ Upload successful");
     } catch (error) {
-        console.error("❌ Upload failed:", error);
         setUploadStatus(
-        `❌ Upload failed: ${
-                error.response?.data?.detail || error.message
-        }`
+        `❌ ${error.response?.data?.detail || error.message}`
         );
     }
     };
 
-    const handleToggleTestCube = () => {
-    setShowTestCube(!showTestCube);
-    setShow3DViewer(true);
-    };
-
-    const handleToggle3DViewer = () => {
-    setShow3DViewer(!show3DViewer);
-    };
-
+  // =========================
+  // RECORDING
+  // =========================
     const startRecording = () => {
     const canvas = document.querySelector("canvas");
-    if (!canvas) {
-        alert("No canvas found");
-        return;
-    }
+    if (!canvas) return alert("No canvas found");
 
     const stream = canvas.captureStream(30);
-
-    const recorder = new MediaRecorder(stream, {
-        mimeType: "video/webm;codecs=vp9,opus",
-        videoBitsPerSecond: 2500000,
-    });
+    const recorder = new MediaRecorder(stream);
 
     const chunks = [];
 
@@ -98,20 +74,21 @@ function App() {
 
         try {
         const formData = new FormData();
-        formData.append("video", blob, "recording.webm");
+        formData.append("video", blob);
 
-        const uploadResponse = await axios.post(
+        const res = await axios.post(
             API_ENDPOINTS.uploadVideo,
             formData
         );
 
-        const serverVideoUrl =
-            `${BACKEND_URL}` + uploadResponse.data.video_url;
-
-        setCapturedVideoUrl(serverVideoUrl);
+        setCapturedVideoUrl(`${BACKEND_URL}${res.data.video_url}`);
         setShowExportPanel(true);
-        } catch (err) {
-        console.error("Upload failed:", err);
+        } catch {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "hologram.webm";
+        a.click();
         }
 
         setIsRecording(false);
@@ -122,85 +99,66 @@ function App() {
     mediaRecorderRef.current = recorder;
     setIsRecording(true);
 
-    const duration = 15000;
-    const startTime = Date.now();
-
+    let start = Date.now();
     progressIntervalRef.current = setInterval(() => {
-        const elapsed = Date.now() - startTime;
-      const progress = Math.min((elapsed / duration) * 100, 100);
+      let p = ((Date.now() - start) / 15000) * 100;
+        setRecordingProgress(Math.min(p, 100));
 
-        setRecordingProgress(Math.round(progress));
-
-        if (elapsed >= duration) {
-        recorder.stop();
-        clearInterval(progressIntervalRef.current);
-        }
+        if (p >= 100) recorder.stop();
     }, 100);
-        };
+    };
 
-        const stopRecording = () => {
-    if (mediaRecorderRef.current?.state === "recording") {
-        mediaRecorderRef.current.stop();
-    }
-
+    const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
     clearInterval(progressIntervalRef.current);
     };
 
-    const handleExportComplete = (result) => {
-    console.log("Export completed:", result);
-    };
+  // =========================
+  // UI
+  // =========================
+    return (
+    <div className="app-layout gradient-animated">
+      {/* HEADER */}
+        <div className="header glass">
+        <h1 className="hologram-text">🚀 HoloForge</h1>
 
-    const closeExportPanel = () => {
-    setShowExportPanel(false);
-    };
+        <div className="controls">
+            <input type="file" onChange={handleFileSelect} />
 
-        return (
-    <div className="app-container">
-            <div className="header">
-        <h1>🚀 HoloForge - 3D Viewer</h1>
+            <button className="hover-glow" onClick={() => setShowTestCube(!showTestCube)}>
+            Toggle Cube
+            </button>
 
-        <input
-            type="file"
-            accept=".obj,.fbx,.gltf,.glb,.ply"
-            onChange={handleFileSelect}
-        />
-
-        <button onClick={handleToggleTestCube}>
-            Toggle Test Cube
-        </button>
-
-        <button onClick={handleToggle3DViewer}>
+            <button className="hover-glow" onClick={() => setShow3DViewer(!show3DViewer)}>
             Toggle Viewer
-        </button>
+            </button>
 
-        <button
+            <button
+            className="hover-glow"
             onClick={isRecording ? stopRecording : startRecording}
-        >
+            >
             {isRecording
-                ? `Recording ${recordingProgress}%`
-            : "Generate Video"}
-        </button>
+                ? `Recording ${Math.round(recordingProgress)}%`
+                : "Generate Video"}
+            </button>
+        </div>
 
-        {uploadStatus && <p>{uploadStatus}</p>}
-            </div>
+        {uploadStatus && <p className="status-complete">{uploadStatus}</p>}
+        </div>
 
-        <div className="viewer-area">
-        {show3DViewer ? (
-            <ModelViewer
-            modelUrl={modelUrl}
-            showTestCube={showTestCube}
-            />
-        ) : (
-            <div>Enable Viewer</div>
-        )}
-
-        {showExportPanel && capturedVideoUrl && (
-            <ExportPanel
-            sourceUrl={capturedVideoUrl}
-            onExportComplete={handleExportComplete}
-            />
+      {/* VIEWER */}
+        <div className="viewer-container">
+        {show3DViewer && (
+            <ModelViewer modelUrl={modelUrl} showTestCube={showTestCube} />
         )}
         </div>
+
+      {/* EXPORT */}
+        {showExportPanel && (
+        <div className="export-panel glass">
+            <ExportPanel sourceUrl={capturedVideoUrl} />
+        </div>
+        )}
     </div>
     );
 }

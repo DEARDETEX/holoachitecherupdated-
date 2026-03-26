@@ -228,3 +228,33 @@ canvas {
   --input: 0 0% 14.9%;
   --ring: 180 100% 50%;
 }
+.app-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.header {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.viewer-container {
+  flex: 1;
+  position: relative;
+}
+
+.export-panel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 350px;
+}
